@@ -1,0 +1,124 @@
+@font-face{font-family:Grandstander;src:url(fonts/grandstander.woff2) format("woff2");font-weight:100 900;font-display:swap}
+:root{--tinte:#2a1d3a;--papier:#fff8e6;--G:#F7B52C;--C:#3FA65A;--E:#3E7FD8;--A:#E5483F}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#1F2358;color:var(--tinte);font-family:Grandstander,"Comic Sans MS",sans-serif;font-weight:600;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+#bg{position:fixed;inset:0}
+#bg>.szene{position:absolute;width:100%;height:100%}
+#stage,#over{position:fixed;left:50%;top:50%;width:1600px;height:900px;transform-origin:0 0}
+#over:empty{display:none}
+.lage{filter:drop-shadow(0 5px 4px rgba(20,8,40,.3))}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
+button:focus-visible{outline:7px solid #fff;outline-offset:5px}
+.ic{width:62%;height:62%;display:block;margin:auto}
+
+.knopf{position:absolute;width:96px;height:96px;border-radius:46% 54% 50% 50%/52% 48% 54% 46%;background:var(--papier);box-shadow:0 7px 0 rgba(20,8,40,.28);transition:transform .12s}
+.knopf:hover{transform:translateY(-3px)}
+.knopf:active{transform:translateY(5px);box-shadow:0 2px 0 rgba(20,8,40,.28)}
+.knopf.gross{width:210px;height:210px;background:#FF7A2F;color:#fff}
+.knopf.mittel{width:140px;height:140px}
+.knopf.gruen{background:var(--C);color:#fff}
+.los{animation:puls 1.5s ease-in-out infinite}
+@keyframes puls{50%{transform:scale(1.07)}}
+
+/* Tiere */
+.tier{display:block;width:100%;overflow:visible}
+.zu{display:none}
+.schlaf .auf{display:none}.schlaf .zu{display:block}
+.schlaf .kopf{transform:translateY(12px) rotate(4deg)}
+.kopf{transform-origin:55% 60%;transform-box:view-box;transition:transform .3s}
+.kopfbild .auf{display:block}.kopfbild .zu{display:none}
+.figur{position:absolute;width:300px;transform-origin:50% 100%}
+.figur .innen{transform-origin:50% 100%;animation:atmen 3.4s ease-in-out infinite}
+@keyframes atmen{50%{transform:scale(1.012,.985)}}
+.figur.dran .innen{animation:wippen .9s ease-in-out infinite}
+@keyframes wippen{50%{transform:scale(1.05,.95)}}
+.figur.hopp{animation:hopp .75s cubic-bezier(.3,.7,.4,1)}
+@keyframes hopp{0%{transform:scale(1.12,.84)}35%{transform:translateY(-120px) scale(.94,1.08) rotate(-5deg)}70%{transform:translateY(0) scale(1.1,.88)}100%{transform:none}}
+.figur.schau{animation:schau .5s}
+@keyframes schau{25%{transform:rotate(-5deg)}75%{transform:rotate(5deg)}}
+.figur::before{content:"";position:absolute;left:12%;right:8%;bottom:-6px;height:34px;border-radius:50%;background:rgba(20,8,40,.22)}
+.figur.dran::before{background:var(--f);opacity:.85;height:44px;bottom:-12px;left:2%;right:0}
+.zzz{position:absolute;right:-6px;top:-4px;font-size:52px;font-weight:900;color:#fff;opacity:0}
+.schlaf .zzz{animation:zzz 2.6s ease-in-out infinite}
+@keyframes zzz{0%{opacity:0;transform:translate(-20px,30px) scale(.6)}50%{opacity:1}100%{opacity:0;transform:translate(20px,-30px) scale(1.1)}}
+
+/* Ukulele */
+.uke{position:absolute;left:0;bottom:0;width:1600px;overflow:visible}
+.saite.dran{stroke-width:13;animation:leucht .8s ease-in-out infinite}
+@keyframes leucht{50%{stroke:#fff}}
+#hand.zupf{animation:zupf 1.7s ease-in-out infinite}
+@keyframes zupf{0%,20%{translate:0 -26px}42%,60%{translate:0 24px}100%{translate:0 -26px}}
+#hand.streich{animation:streich 2s ease-in-out infinite}
+@keyframes streich{0%,20%{translate:0 0}55%,75%{translate:0 var(--weg)}100%{translate:0 0}}
+.punkt{animation:plop .4s cubic-bezier(.3,1.7,.5,1) backwards;transform-box:fill-box;transform-origin:center}
+@keyframes plop{from{transform:scale(0)}}
+.punkt.pocht circle:first-child{animation:ring 1.2s ease-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes ring{from{transform:scale(.8);opacity:.9}to{transform:scale(1.7);opacity:0}}
+
+/* Anzeige */
+#text{position:absolute;left:250px;right:250px;top:26px;text-align:center;font-size:38px;line-height:1.15;font-weight:700;color:#fff;text-shadow:0 3px 0 rgba(20,8,40,.55),0 0 14px rgba(20,8,40,.5);min-height:46px}
+#ohr{position:absolute;right:34px;top:30px;width:104px;height:104px;border-radius:50%;background:rgba(20,8,40,.35);color:rgba(255,255,255,.45);display:grid;place-items:center}
+#ohr i{position:absolute;inset:0;border-radius:50%;border:8px solid #8FE36B;opacity:0}
+#ohr.an{background:#8FE36B;color:var(--tinte)}
+#ohr.an i{opacity:.7;transform:scale(var(--pegel,1))}
+#fort{position:absolute;top:92px;left:0;right:0;display:flex;justify-content:center;gap:12px}
+#fort svg{width:50px;height:50px;fill:rgba(20,8,40,.42);transition:fill .3s}
+#fort svg.an{fill:#FFD23F;animation:plop .5s cubic-bezier(.3,1.7,.5,1)}
+#reihe{position:absolute;top:160px;left:0;right:0;display:flex;justify-content:center;gap:18px}
+.blase{width:112px;height:112px;border-radius:50%;background:var(--papier);border:9px solid var(--f,#cbbfa8);display:grid;place-items:center;box-shadow:0 6px 0 rgba(20,8,40,.28)}
+.blase svg{width:76px;height:76px}
+.blase.fertig{background:var(--f)}
+.blase.jetzt{animation:puls 1s ease-in-out infinite}
+.blase.geheim{border-color:#cbbfa8}.blase.geheim svg{visibility:hidden}
+#zauber{position:absolute;left:800px;top:330px;width:290px;height:290px;margin:-125px 0 0 -145px;border-radius:50%;background:rgba(255,248,230,.95);display:grid;place-items:center;box-shadow:0 10px 0 rgba(20,8,40,.28)}
+#zauber svg{width:190px;height:190px}
+#zauber b{position:absolute;right:2px;bottom:4px;min-width:72px;height:72px;padding:0 12px;line-height:80px;border-radius:36px;background:var(--tinte);color:#fff;font-size:42px;text-align:center}
+#zauber.treffer{animation:treffer .6s}
+@keyframes treffer{40%{transform:scale(1.25) rotate(8deg);background:#fff}}
+#bald{position:absolute;left:985px;top:190px;display:flex;gap:14px}
+#bald span{width:84px;height:84px;border-radius:50%;background:rgba(255,248,230,.75);display:grid;place-items:center}#bald span:nth-child(2){scale:.85;opacity:.8}#bald span:nth-child(3){scale:.7;opacity:.6}
+#bald svg{width:54px;height:54px}
+.funke{position:absolute;width:26px;height:26px;pointer-events:none}
+#urteil{position:absolute;left:1220px;top:300px;transform:translateX(-50%);font-size:56px;font-weight:900;color:#fff;text-shadow:0 4px 0 rgba(20,8,40,.5)}
+
+/* Start */
+#titel{position:absolute;left:0;right:0;top:34px;text-align:center;font-size:215px;font-weight:900;line-height:1;letter-spacing:-6px}
+#titel span{display:inline-block;filter:drop-shadow(0 8px 0 rgba(20,8,40,.3))}
+.unter{position:absolute;left:0;right:0;bottom:22px;text-align:center;font-size:24px;color:#fff}
+
+/* Karte */
+.band{position:absolute;top:0;bottom:0;width:20%;overflow:hidden;box-shadow:-8px 0 14px rgba(20,8,40,.35)}
+.band .szene{position:absolute;height:100%;width:100%}
+.weg{position:absolute;inset:0;width:1600px;height:900px;pointer-events:none}
+.ort{position:absolute;width:128px;height:128px;margin:-64px 0 0 -64px;border-radius:50%;background:var(--papier);box-shadow:0 8px 0 rgba(20,8,40,.35);display:grid;place-items:center;transition:transform .12s}
+.ort:hover{transform:translateY(-4px)}
+.ort>svg{width:88px;height:88px}
+.ort .paar{display:flex;flex-wrap:wrap;width:98px;justify-content:center;gap:2px}.ort .paar svg{width:46px;height:46px}
+.ort.zuu{background:#8d86a3;color:#5b5474}.ort.zuu>svg{width:54px;height:54px}
+.ort.neu{animation:puls 1.3s ease-in-out infinite;outline:9px solid #FFD23F}
+.ort.haelt::after{content:"";position:absolute;inset:-12px;border-radius:50%;border:10px solid #fff;animation:plop 3s linear}
+.sterne{position:absolute;left:50%;bottom:-30px;transform:translateX(-50%);display:flex;gap:1px}
+.sterne svg{width:34px;height:34px;color:rgba(255,255,255,.5);filter:drop-shadow(0 1px 1px rgba(20,8,40,.6))}.sterne svg.an{color:#FFD23F;filter:drop-shadow(0 2px 0 rgba(20,8,40,.5))}
+
+/* Überlagerungen */
+.schleier{position:absolute;inset:-2000px;background:rgba(27,16,58,.62)}
+#gross{position:absolute;left:0;right:0;top:130px;display:flex;justify-content:center;gap:26px}
+#gross svg{width:230px;height:230px;color:rgba(255,255,255,.2)}
+#gross svg.an{color:#FFD23F;filter:drop-shadow(0 10px 0 rgba(20,8,40,.5));animation:plop .6s cubic-bezier(.3,1.7,.5,1) backwards}
+#gross svg:nth-child(2){margin-top:-44px}
+.tempo{position:absolute;top:300px;width:300px;height:330px;border-radius:44px 52px 40px 56px;background:var(--papier);box-shadow:0 10px 0 rgba(20,8,40,.4);font-size:150px;line-height:1.5}
+.tempo .sterne{bottom:26px}.tempo .sterne svg{width:54px;height:54px}.tempo .sterne svg:not(.an){color:#d9cfb8}
+.zettel{position:absolute;left:300px;right:300px;top:140px;padding:46px 60px;background:var(--papier);border-radius:30px 40px 26px 44px;box-shadow:0 12px 0 rgba(20,8,40,.4);font-size:29px;line-height:1.35}
+.zettel h2{font-size:46px;margin:0 0 14px}.zettel p{margin:0 0 18px;font-weight:500}
+.wort{padding:18px 30px 14px;border-radius:26px;background:var(--E);color:#fff;font-size:28px;font-weight:700;margin:6px 12px 0 0}
+.wort.leise{background:#e6dac0;color:var(--tinte)}
+select{font:inherit;padding:10px 14px;border-radius:14px;border:3px solid #cbbfa8;background:#fff;max-width:640px}
+
+/* Stimmen */
+.stimme{position:absolute;top:210px;width:300px;text-align:center}
+.stimme .figur{position:relative}
+.waage{position:relative;height:34px;border-radius:17px;background:rgba(20,8,40,.4);margin-top:34px}
+.waage::before{content:"";position:absolute;left:50%;width:52px;margin-left:-26px;top:0;bottom:0;background:#8FE36B;border-radius:10px}
+.waage i{position:absolute;left:50%;top:-9px;width:20px;height:52px;margin-left:-10px;border-radius:10px;background:#fff;box-shadow:0 3px 0 rgba(20,8,40,.4);opacity:0;transition:left .12s}
+.stimme p{margin:16px 0 0;font-size:30px;font-weight:700;color:#fff;min-height:40px;text-shadow:0 2px 0 rgba(20,8,40,.5)}
+@media (prefers-reduced-motion:reduce){.figur .innen,.los,.zzz{animation:none!important}}
