@@ -64,7 +64,7 @@ function heard(ev) {
 }
 let voice = null;
 const synth = window.speechSynthesis;
-function findVoice() { if (!synth) return; const v = synth.getVoices().filter(x => /^de/i.test(x.lang)); voice = v.find(x => /natural/i.test(x.name) && /katja|seraphina|amala/i.test(x.name)) || v.find(x => /natural/i.test(x.name)) || v.find(x => /katja|google/i.test(x.name)) || v[0] || null; }
+function findVoice() { if (!synth) return; const v = synth.getVoices().filter(x => /^de/i.test(x.lang)); voice = v.find(x => x.voiceURI === save.stimme) || v.find(x => /natural/i.test(x.name) && /katja|seraphina|amala/i.test(x.name)) || v.find(x => /natural/i.test(x.name)) || v.find(x => /katja|google/i.test(x.name)) || v[0] || null; }
 if (synth) { findVoice(); synth.addEventListener && synth.addEventListener('voiceschanged', findVoice); }
 
 /* ---------- Ablauf: alles, was wartet, lässt sich beim Verlassen abbrechen ---------- */
@@ -80,7 +80,7 @@ function say(t, shown) {
     let done = false, tm; talking++; ear();
     const fin = () => { if (done) return; done = true; clearTimeout(tm); talking = Math.max(0, talking - 1); deaf(.12); ear(); ok(); };
     if (synth && voice) {
-      const u = new SpeechSynthesisUtterance(t); u.voice = voice; u.lang = 'de-DE'; u.rate = .98; u.pitch = 1.08; u.onend = u.onerror = fin; say.u = u; synth.cancel(); synth.speak(u);
+      const u = new SpeechSynthesisUtterance(t); u.voice = voice; u.lang = 'de-DE'; u.rate = save.tempo || 1.25; u.pitch = 1; u.onend = u.onerror = fin; say.u = u; if (synth.speaking || synth.pending) synth.cancel(); synth.speak(u);
       tm = setTimeout(fin, 2500 + t.length * 110);
     } else tm = setTimeout(fin, 500 + t.length * 18);
     return () => { done = true; clearTimeout(tm); };
@@ -416,12 +416,17 @@ async function anpassen() {
 }
 async function eltern() {
   clear(); bg.innerHTML = Art.SCENE.wiese(); $('#nachtlage').remove(); knopf('haus', 34, 30, () => go(karte), '', 'Zur Karte');
-  const z = el(`<div class="zettel" style="top:60px"><h2>Für Eltern</h2>
+  const z = el(`<div class="zettel" style="top:40px"><h2>Für Eltern</h2>
   <p>Kleb Farbpunkte auf die Ukulele: <b style="color:${Art.DARK.G}">G gelb</b>, <b style="color:${COL.C}">C grün</b>, <b style="color:${COL.E}">E blau</b>, <b style="color:${COL.A}">A rot</b>. Auf dem Bild liegt die Ukulele so, wie dein Kind sie beim Spielen sieht: G oben, A unten.</p>
   <p>Vor dem Spielen stimmen. Gesperrte Level öffnen sich einzeln, wenn du 3 Sekunden auf das Schloss drückst.</p>
   <p>Der Ton wird nur auf diesem Gerät ausgewertet und nicht gespeichert.</p>
   <p><label>Mikrofon <select id="mic"></select></label></p>
+  <p><label>Stimme <select id="stimme"></select></label> <label>Tempo <select id="tempo"><option value="1">Normal</option><option value="1.25">Flott</option><option value="1.5">Schnell</option></select></label></p>
   <button class="wort" id="alle"></button><button class="wort leise" id="neu">Sterne löschen</button></div>`);
+  const sv = $('#stimme'), st = $('#tempo'), probe = () => { findVoice(); say('Hallo! Zupf die rote Saite!').catch(() => {}); };
+  const liste = () => { const v = synth ? synth.getVoices().filter(x => /^de/i.test(x.lang)) : []; sv.innerHTML = v.length ? '' : '<option>Keine deutsche Stimme gefunden</option>'; v.forEach(x => { const o = document.createElement('option'); o.value = x.voiceURI; o.textContent = x.name.replace(/^Microsoft /, ''); sv.append(o); }); findVoice(); if (voice) sv.value = voice.voiceURI; };
+  liste(); if (synth) synth.onvoiceschanged = () => sv.isConnected && liste();
+  st.value = String(save.tempo || 1.25); st.onchange = () => { save.tempo = +st.value; store(); probe(); }; sv.onchange = () => { save.stimme = sv.value; store(); probe(); };
   const a = $('#alle'), n = $('#neu'), m = $('#mic'), txt = () => { a.textContent = save.alle ? 'Level wieder sperren' : 'Alle Level öffnen'; }; txt();
   a.onclick = () => { save.alle = !save.alle; store(); txt(); };
   n.onclick = () => { if (n.dataset.sure) { save.sterne = {}; save.offen = {}; save.alle = false; store(); go(karte); } else { n.dataset.sure = 1; n.textContent = 'Wirklich alle Sterne löschen?'; } };

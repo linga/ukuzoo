@@ -1,5 +1,5 @@
 /* UkuZoo – Offline-Speicher. Bei jeder Änderung am Spiel VERSION erhöhen. */
-const VERSION = 'ukuzoo-0.2.0';
+const VERSION = 'ukuzoo-0.2.1';
 const FILES = ['./', 'index.html', 'style.css', 'audio.js', 'art.js', 'levels.js', 'app.js', 'manifest.webmanifest',
   'fonts/grandstander.woff2', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));

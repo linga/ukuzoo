@@ -109,10 +109,10 @@ button:focus-visible{outline:7px solid #fff;outline-offset:5px}
 .tempo{position:absolute;top:300px;width:300px;height:330px;border-radius:44px 52px 40px 56px;background:var(--papier);box-shadow:0 10px 0 rgba(20,8,40,.4);font-size:150px;line-height:1.5}
 .tempo .sterne{bottom:26px}.tempo .sterne svg{width:54px;height:54px}.tempo .sterne svg:not(.an){color:#d9cfb8}
 .zettel{position:absolute;left:300px;right:300px;top:140px;padding:46px 60px;background:var(--papier);border-radius:30px 40px 26px 44px;box-shadow:0 12px 0 rgba(20,8,40,.4);font-size:29px;line-height:1.35}
-.zettel h2{font-size:46px;margin:0 0 14px}.zettel p{margin:0 0 18px;font-weight:500}
+label{white-space:nowrap}.zettel h2{font-size:46px;margin:0 0 14px}.zettel p{margin:0 0 18px;font-weight:500}
 .wort{padding:18px 30px 14px;border-radius:26px;background:var(--E);color:#fff;font-size:28px;font-weight:700;margin:6px 12px 0 0}
 .wort.leise{background:#e6dac0;color:var(--tinte)}
-select{font:inherit;padding:10px 14px;border-radius:14px;border:3px solid #cbbfa8;background:#fff;max-width:640px}
+select{font:inherit;padding:10px 14px;border-radius:14px;border:3px solid #cbbfa8;background:#fff;max-width:350px;margin-right:18px}
 
 /* Stimmen */
 .stimme{position:absolute;top:210px;width:300px;text-align:center}
