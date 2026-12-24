@@ -16,7 +16,7 @@ Jede Saite hat ein Tier und eine Farbe: **G** Giraffe (gelb), **C** Chamäleon (
 | 5 Sternenbühne | im Takt spielen, in drei Geschwindigkeiten |
 
 ## Vor dem Spielen
-1. Ukulele auf G C E A stimmen (Stimmgabel oben links auf der Karte).
+1. Ukulele auf G C E A stimmen (Stimmgabel oben links auf der Karte). Dort zeigt ein Balken, ob das Mikrofon etwas hört. „An meine Ukulele anpassen“ stellt das Spiel auf ein höher oder tiefer gestimmtes Instrument ein.
 2. Am besten Farbpunkte in den vier Farben neben die Saiten kleben.
 3. Gesperrte Level öffnen: 3 Sekunden auf das Schloss drücken, oder alle über das Zahnrad.
 

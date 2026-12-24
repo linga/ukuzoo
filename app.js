@@ -11,12 +11,12 @@ const DER = ['Die Giraffe', 'Das Chamäleon', 'Der Elefant', 'Der Affe'], DEN = 
 /* ---------- Speicher ---------- */
 const KEY = 'ukuzoo-v1';
 let save = { sterne: {}, offen: {}, alle: false, tuned: false, mic: '' };
-try { save = Object.assign(save, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* ohne Speicher geht es auch */ }
+try { save = Object.assign(save, JSON.parse(localStorage.getItem(KEY) || '{}')); U.setShift(save.shift); } catch (e) { /* ohne Speicher geht es auch */ }
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { /* egal */ } };
 
 /* ---------- Ton: Ausgabe, Mikrofon, Stimme ---------- */
 let ctx, out, det, stream, micNode, t0 = null, deafUntil = 0, talking = 0, listener = null, tunerCb = null;
-const bufs = {};
+let bufs = {};
 function audioOn() {
   if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' }); out = ctx.createGain(); out.gain.value = .7; out.connect(ctx.destination); }
   return ctx.resume();
@@ -98,11 +98,13 @@ function knopf(ic, x, y, fn, cls, label, p) { const b = el(`<button class="knopf
 let uk = null, swing = [0, 0, 0, 0], from = [0, 0, 0, 0];
 function ear() { const o = $('#ohr'); if (o) o.classList.toggle('an', !!listener && !talking && (!ctx || ctx.currentTime > deafUntil)); }
 function ukulele(h, sp) { uk = Art.uke(h, sp); el(uk.svg); uk.s = [0, 1, 2, 3].map(i => $('#s' + i)); uk.hand = $('#hand'); swing = [0, 0, 0, 0]; }
+/* 0 bis 1, gemessen am Raumrauschen, damit auch leise Mikrofone ausschlagen */
+const pegel = () => det ? clamp(Math.log2((det.level + 1e-7) / (det.noise + 1e-7)) / 6, 0, 1) : 0;
 function vib(i, fret, a) { swing[i] = a || 1; from[i] = fret || 0; }
 const fretX = f => f ? FR[f] : X0;
 function frame(now) {
   requestAnimationFrame(frame); ear();
-  const o = $('#ohr'); if (o && det) o.style.setProperty('--pegel', (1 + clamp(det.level * 9, 0, .5)).toFixed(2));
+  const o = $('#ohr'); if (o && det) o.style.setProperty('--pegel', (1 + pegel() * .5).toFixed(2));
   if (!uk) return;
   for (let i = 0; i < 4; i++) {
     if (swing[i] <= 0) continue; swing[i] *= .955; if (swing[i] < .02) swing[i] = 0;
@@ -374,17 +376,43 @@ async function stimmen() {
   await audioOn(); try { await micOn(); } catch (e) { return keinMikro(e, () => go(stimmen)); }
   clear(); bg.innerHTML = Art.SCENE.dschungel(); el('<div id="text">Eine Saite nach der anderen zupfen und drehen, bis der Zeiger im grünen Feld steht.</div>');
   const k = S.map((s, i) => { const d = el(`<div class="stimme" style="left:${70 + i * 385}px"><div class="waage"><i></i></div><p>${s}, ${NAMES[s]}</p></div>`); const f = el(`<div class="figur schlaf" style="width:300px;--f:${COL[s]}"><div class="innen">${Art.animal(s)}</div></div>`, d); d.prepend(f); f.onclick = () => { hop(f); tone(U.OPEN[i], 0, .7, 2.5); }; return { d, f, z: $('i', d), p: $('p', d), ok: 0 }; });
-  knopf('haus', 34, 30, () => go(karte), '', 'Zur Karte'); const w = knopf('play', 730, 720, () => { save.tuned = true; store(); go(karte); }, 'mittel gruen', 'Fertig');
-  const ring = new Float32Array(4096); let c = 0;
-  tunerCb = b => {
-    ring.copyWithin(0, b.length); ring.set(b, 4096 - b.length); if (++c % 6 || ctx.currentTime < deafUntil) return;
-    const p = U.pitchOf(ring, ctx.sampleRate); if (p == null) return;
+  knopf('haus', 34, 30, () => go(karte), '', 'Zur Karte'); const w = knopf('play', 1130, 748, () => { save.tuned = true; store(); go(karte); }, 'mittel gruen', 'Fertig');
+  const spur = stream.getAudioTracks()[0];
+  const m = el(`<div id="mikro">${Art.icon('mikro')}<div><div class="balken"><i></i></div><span></span></div></div>`), mb = $('i', m), mt = $('span', m); mt.textContent = spur.label || 'Mikrofon';
+  const an = el('<button class="wort" style="position:absolute;left:350px;top:785px">An meine Ukulele anpassen</button>'); an.onclick = () => go(anpassen);
+  if (save.shift) { an.style.left = '110px'; const z = el('<button class="wort leise" style="position:absolute;left:580px;top:785px">Normale Stimmung (G C E A)</button>'); z.onclick = () => { setzeShift(0); go(stimmen); }; }
+  let c = 0, still = 0; const zuletzt = [0, 0, 0, 0];
+  tunerCb = () => {
+    if (++c % 6) return; mb.style.width = Math.round(pegel() * 100) + '%';
+    still = det.level < 1e-6 ? still + 1 : 0; if (still === 45) { mt.textContent = 'Hier kommt kein Ton an. Wähl über das Zahnrad ein anderes Mikrofon.'; m.classList.add('stumm'); }
+    if (ctx.currentTime < deafUntil || det.level < det.noise * 2) return;
+    const p = U.pitchOf(det.last(4096), ctx.sampleRate); if (p == null) return;
     let i = 0; U.OPEN.forEach((m, j) => { if (Math.abs(p - m) < Math.abs(p - U.OPEN[i])) i = j; });
-    const ct = (p - U.OPEN[i]) * 100, o = k[i]; if (Math.abs(ct) > 450) return;
+    const ct = (p - U.OPEN[i]) * 100, o = k[i]; if (Math.abs(ct) > 450) return; if (++zuletzt[i] < 2) return; zuletzt.forEach((_, j) => { if (j !== i) zuletzt[j] = 0; });
     k.forEach((q, j) => { q.f.classList.toggle('dran', j === i); }); o.z.style.opacity = 1; o.z.style.left = 50 + clamp(ct, -100, 100) * .47 + '%';
-    if (Math.abs(ct) < 9) { o.p.textContent = 'Stimmt!'; if (++o.ok === 5) { o.f.classList.remove('schlaf'); hop(o.f); if (k.every(q => q.ok >= 5)) w.classList.add('los'); } }
-    else { if (o.ok < 5) o.ok = 0; o.p.textContent = ct < 0 ? 'Höher drehen' : 'Tiefer drehen'; }
+    if (Math.abs(ct) < 12) { o.p.textContent = 'Stimmt!'; if (++o.ok === 3) { o.f.classList.remove('schlaf'); hop(o.f); if (k.every(q => q.ok >= 3)) w.classList.add('los'); } }
+    else { if (o.ok < 3) o.ok = 0; o.p.textContent = ct < 0 ? 'Höher drehen' : 'Tiefer drehen'; }
   };
+}
+function setzeShift(x) { save.shift = Math.round(x * 100) / 100; store(); U.setShift(save.shift); bufs = {}; }
+/* Das Spiel stellt sich auf die Ukulele ein: jede Saite einmal anhören, gemeinsame Verschiebung übernehmen */
+async function anpassen() {
+  const alt = save.shift || 0; setzeShift(0); let fertig = false; run.ab.push(() => { if (!fertig) setzeShift(alt); });
+  spielfeld('dschungel', 320, 58); det.mode = 'note'; const f = figur(0, 800, 300, 326), ab = [];
+  for (let i = 0; i < 4; i++) {
+    $('.innen', f).innerHTML = Art.animal(S[i]); f.style.setProperty('--f', COL[S[i]]); f.classList.add('schlaf', 'dran'); f.onclick = null; show(i);
+    await say(`Zupf ein paarmal ${ART[i]} Saite, ganz allein.`); const w = []; document.body.dataset.soll = 'lern' + i;
+    for (;;) {
+      const e = await hear(20000); if (!e) { await say(`Ich höre noch nichts. Zupf ${ART[i]} Saite kräftig, nah am Laptop.`); continue; }
+      if (e.strum) continue; vib(i); const d = e.pitch - U.OPEN[i]; if (Math.abs(d) > 4.5) { caption('Das klingt nach einer anderen Saite. Nochmal, bitte.'); continue; }
+      w.push(d); caption(`${Math.min(3, w.length)} von 3`); const nah = w.filter(x => Math.abs(x - d) < .35); if (nah.length >= 3) { ab.push(nah.reduce((a, b) => a + b) / nah.length); break; }
+    }
+    delete document.body.dataset.soll; f.classList.remove('schlaf', 'dran'); hop(f); await wait(700);
+  }
+  const m = ab.slice().sort((a, b) => a - b), mitte = (m[1] + m[2]) / 2, schief = ab.map((d, i) => [d - mitte, i]).filter(x => Math.abs(x[0]) > .3);
+  fertig = true; setzeShift(Math.abs(mitte) < .05 ? 0 : mitte); show(-1);
+  await say(schief.length ? `Fast! ${schief.map(([d, i]) => S[i] + (d < 0 ? ' etwas höher' : ' etwas tiefer')).join(', ')} drehen.` : 'Fertig! Das Spiel passt jetzt zu deiner Ukulele.');
+  await wait(900); go(stimmen);
 }
 async function eltern() {
   clear(); bg.innerHTML = Art.SCENE.wiese(); $('#nachtlage').remove(); knopf('haus', 34, 30, () => go(karte), '', 'Zur Karte');

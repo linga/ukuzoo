@@ -13,7 +13,10 @@ const CHORDS = {                                     // Bünde für G C E A, daz
   G7: { frets: [0, 2, 1, 2], fingers: [0, 2, 1, 3] }
 };
 const chordMidis = c => CHORDS[c].frets.map((f, i) => OPEN[i] + f);
-const freq = m => 440 * Math.pow(2, (m - 69) / 12);
+/* Verschiebung in Halbtönen, falls die Ukulele insgesamt höher oder tiefer gestimmt ist */
+let shift = 0;
+const setShift = s => { shift = s || 0; };
+const freq = m => 440 * Math.pow(2, (m + shift - 69) / 12);
 
 /* Gezupfte Saite (Karplus-Strong mit Feinstimmung) */
 function pluck(sr, midi, secs, opt) {
@@ -69,9 +72,9 @@ class Detector {
     this.sr = sr; this.on = onEvent; this.mode = 'note'; this.gap = 0.25;
     this.size = 1 << 17; this.buf = new Float32Array(this.size);
     this.n = 0; this.hop = 256; this.next = 1024;
-    this.env = []; this.hf = []; this.noise = 0.002; this.noiseHf = 0.0005;
+    this.env = []; this.hf = []; this.noise = 0; this.noiseHf = 0;
     this.lastOnset = -1e9; this.pend = []; this.hpx = 0; this.hpy = 0; this.level = 0; this.muteUntil = 0;
-    this.hpA = Math.exp(-2 * Math.PI * 140 / sr);
+    this.hpA = Math.exp(-2 * Math.PI * 220 / sr); this.lpA = 1 - Math.exp(-2 * Math.PI * 4500 / sr); this.hx2 = 0; this.hy2 = 0; this.lp = 0;
   }
   /* Bis jetzt + secs nichts werten (die App spricht oder spielt selbst) */
   mute(secs) { this.muteUntil = Math.max(this.muteUntil, this.n + secs * this.sr); this.pend = []; }
@@ -80,7 +83,8 @@ class Detector {
     for (let i = 0; i < chunk.length; i++) {
       const x = chunk[i], y = this.hpA * (this.hpy + x - this.hpx);
       this.hpx = x; this.hpy = y;
-      this.buf[this.n & (this.size - 1)] = y; this.n++;
+      const z = this.hpA * (this.hy2 + y - this.hx2); this.hx2 = y; this.hy2 = z; this.lp += this.lpA * (z - this.lp);
+      this.buf[this.n & (this.size - 1)] = this.lp; this.n++;
       if (this.n >= this.next) { this.step(); this.next += this.hop; }
     }
   }
@@ -94,6 +98,7 @@ class Detector {
     this.env.push(e); this.hf.push(h);
     if (this.env.length > 40) { this.env.shift(); this.hf.shift(); }
     const up = 1.0015, dn = 0.97;
+    if (this.n < 3000) { this.noise = Math.max(this.noise, e); this.noiseHf = Math.max(this.noiseHf, h); }
     this.noise = e < this.noise ? this.noise * dn + e * (1 - dn) : Math.min(this.noise * up, e);
     this.noiseHf = h < this.noiseHf ? this.noiseHf * dn + h * (1 - dn) : Math.min(this.noiseHf * up, h);
     const L = this.env.length;
@@ -101,8 +106,8 @@ class Detector {
       let e1 = 0, e0 = 0, h1 = 0, h0 = 0;
       for (let i = L - 4; i < L; i++) { e1 = Math.max(e1, this.env[i]); h1 = Math.max(h1, this.hf[i]); }
       for (let i = L - 20; i < L - 8; i++) { e0 = Math.max(e0, this.env[i]); h0 = Math.max(h0, this.hf[i]); }
-      const loud = e1 > Math.max(0.0015, this.noise * 3.5);
-      if (loud && (e1 > 1.55 * e0 || (h1 > 2 * h0 && h1 > 4 * this.noiseHf)) &&
+      const loud = e1 > Math.max(0.00004, this.noise * 2.2);
+      if (loud && (e1 > 1.5 * e0 || (h1 > 2 * h0 && h1 > 4 * this.noiseHf)) &&
           this.n - this.lastOnset > this.gap * this.sr) {
         this.lastOnset = this.n;
         this.pend.push(this.n - 768);
@@ -111,6 +116,7 @@ class Detector {
     const lead = this.mode === 'chord' ? 0.22 : 0.012, len = this.mode === 'chord' ? 8192 : 6144;
     while (this.pend.length && this.n >= this.pend[0] + lead * this.sr + len) this.analyse(this.pend.shift(), lead, len);
   }
+  last(len) { const o = new Float32Array(len); for (let i = 0; i < len; i++) o[i] = this.buf[(this.n - len + i) & (this.size - 1)]; return o; }
   rms(a, len) { let e = 0; for (let i = 0; i < len; i++) { const v = this.buf[(a + i) & (this.size - 1)]; e += v * v; } return Math.sqrt(e / len); }
   spectrum(start, len) {
     const re = new Float64Array(NFFT), im = new Float64Array(NFFT), m = this.size - 1;
@@ -130,45 +136,58 @@ class Detector {
     for (let i = a; i <= b; i++) if (mag[i] > best) { best = mag[i]; bi = i; }
     return { v: best, i: bi };
   }
-  salience(mag, m) {
-    return this.peak(mag, m, 40).v + 0.5 * this.peak(mag, m + 12, 40).v +
-      0.25 * this.peak(mag, m + 19.02, 40).v + 0.12 * this.peak(mag, m + 24, 40).v;
+  /* Spektrum ohne Raumrauschen, gestaucht: So zählen auch leise Teiltöne,
+     und ein Mikrofon ohne Bass (fehlender Grundton) stört nicht. */
+  clean(mag) {
+    const lo = Math.round(225 * NFFT / this.sr), hi = Math.min(2990, Math.round(3200 * NFFT / this.sr)), B = 90, P = new Float64Array(3000);
+    let top = 0; const fl = [];
+    for (let i = lo; i < hi; i += B) fl.push(Array.from(mag.slice(i, Math.min(hi, i + B))).sort((x, y) => x - y)[Math.floor(Math.min(B, hi - i) * 0.35)]);
+    for (let i = lo; i < hi; i++) { const f = fl[Math.floor((i - lo) / B)]; P[i] = Math.max(0, mag[i] - 3 * f); if (P[i] > top) top = P[i]; }
+    let sum = 0; for (let i = lo; i < hi; i++) { P[i] = P[i] > 0.02 * top ? Math.pow(P[i] / top, 0.6) : 0; sum += P[i]; }
+    return { P, lo, hi, sum, top, floor: fl.sort((x, y) => x - y)[fl.length >> 1] };
   }
+  /* Wie gut erklärt Ton m das Spektrum? (Anteil der Energie, Vollständigkeit der Teiltöne) */
+  fit(c, m, used) {
+    const f0 = freq(m) * NFFT / this.sr, w = Math.pow(2, 42 / 1200); let e = 0, r = 0, rs = 0; const W = [1, 1, .8, .6, .45, .3, .2, .15];
+    for (let h = 1; h <= 8; h++) {
+      const x = f0 * h, a = Math.max(c.lo, Math.floor(Math.min(x / w, x - 7))), b = Math.min(c.hi - 1, Math.ceil(Math.max(x * w, x + 7))); if (a >= c.hi) break;
+      let mx = 0; for (let i = a; i <= b; i++) { if (used && used[i]) continue; e += c.P[i]; if (c.P[i] > mx) mx = c.P[i]; }
+      r += W[h - 1] * Math.min(1, mx / 0.35); rs += W[h - 1];
+    }
+    return { e: e / (c.sum + 1e-12), r: r / rs };
+  }
+  mark(m, used) { const f0 = freq(m) * NFFT / this.sr, w = Math.pow(2, 55 / 1200); for (let h = 1; h <= 9; h++) for (let i = Math.floor(Math.min(f0 * h / w, f0 * h - 9)); i <= Math.max(f0 * h * w, f0 * h + 9) && i < 3000; i++) used[i] = 1; }
   analyse(on, lead, len) {
-    const s0 = Math.round(on + lead * this.sr), post = this.spectrum(s0, len);
-    const pre = this.spectrum(on - len - 200, len), diff = new Float64Array(3000);
-    for (let i = 0; i < 3000; i++) diff[i] = Math.max(0, post[i] - 0.8 * pre[i]);
-    const src = this.mode === 'chord' ? post : diff;
-    // Ist es überhaupt ein Saitenklang? (Klatschen, Rascheln, Rassel fallen raus)
-    let tot = 0, ton = 0; const lo = Math.round(200 * NFFT / this.sr), hi = Math.round(1900 * NFFT / this.sr);
-    for (let i = lo; i < Math.min(hi, 3000); i++) tot += src[i] * src[i];
-    const sal = {}; let best = LO, bv = 0;
-    for (let m = LO; m <= HI; m++) { sal[m] = this.salience(src, m); if (sal[m] > bv) { bv = sal[m]; best = m; } }
-    const pk = this.peak(src, best, 55);
-    for (let h = 1; h <= 4; h++) {
-      const c = Math.round(pk.i * h); for (let i = c - 6; i <= c + 6; i++) if (i < 3000) ton += src[i] * src[i];
-    }
-    const open = OPEN.map(m => this.peak(src, m, 60).v), omax = Math.max(...open, pk.v);
-    const strings = open.filter(v => v > 0.3 * omax).length;
-    const ev = { t: on / this.sr, midi: best, open, strum: strings >= 3, tonal: ton / (tot + 1e-12), level: pk.v };
-    const y0 = src[pk.i - 1], y1 = src[pk.i], y2 = src[pk.i + 1], d = (y0 - y2) / (2 * (y0 - 2 * y1 + y2) || 1);
-    ev.pitch = 69 + 12 * Math.log2((pk.i + d) * this.sr / NFFT / 440);
-    ev.hold = this.rms(s0 + (len >> 1), len >> 1) / (this.rms(on, 2048) + 1e-9);
-    if (this.mode === 'chord') this.chord(ev, post);
-    if (ev.strum) { // Schrubber: Energie muss auf den vier Saiten liegen
-      let t = 0; const seen = new Set();
-      for (const m of OPEN) for (let h = 1; h <= 4; h++) { const c = Math.round(freq(m) * h * NFFT / this.sr); for (let i = c - 8; i <= c + 8; i++) if (i < Math.min(hi, 3000) && i >= lo && !seen.has(i)) { seen.add(i); t += src[i] * src[i]; } }
-      ev.tonal = t / (tot + 1e-12);
-    }
-    if (ev.hold < 0.1) return;
-    if (this.mode !== 'chord' && (ev.tonal < 0.6 || bv < 0.25 * this.salience(post, best))) return;
-    if (this.mode === 'chord' && ev.level < 0.0004) return;
+    const s0 = Math.round(on + lead * this.sr), post = this.spectrum(s0, len), pre = this.spectrum(on - len - 200, len);
+    const ev = { t: on / this.sr, level: 0 };
+    const r0 = this.rms(on - 4096, 3000), r1 = this.rms(on, 2048), r2 = this.rms(s0 + (len >> 1), len >> 1), nz = this.noise;
+    ev.hold = Math.max(0, r2 - nz) / (Math.max(r1 - nz, 1e-7)); void r0;
+    if (ev.hold < 0.06) return;                         // Klatschen, Klopfen
+    if (this.mode === 'chord') { this.chord(ev, post); const c = this.clean(post); if (c.top < 5 * c.floor) return; return this.on(ev); }
+    const diff = new Float64Array(3000); for (let i = 0; i < 3000; i++) diff[i] = Math.max(0, post[i] - 0.85 * pre[i]);
+    const c = this.clean(diff); let best = LO, bs = 0, bf = null;
+    for (let m = LO; m <= HI; m++) for (const o of [0, -.3, .3]) { const f = this.fit(c, m + o), v = f.e * (0.25 + 0.75 * f.r); if (v > bs) { bs = v; best = m + o; bf = f; } }
+    // Mehrere Saiten zugleich? Was bleibt übrig, wenn man den besten Ton abzieht?
+    const used = new Uint8Array(3000); this.mark(best, used); let strings = 1, rest = 0;
+    const others = OPEN.filter(m => Math.abs(m - best) > 1).map(m => this.fit(c, m, used)).sort((x, y) => y.e - x.e);
+    if (others[0]) rest = others[0].e; strings += others.filter(f => f.e > 0.09).length;
+    ev.strum = strings >= 3 && bf.e < 0.62; ev.share = bf.e; ev.rest = rest;
+    if (!ev.strum && (bf.e < 0.4 || bf.r < 0.2)) return;
+    if (Math.max(...c.P) === 0 || c.top < 6 * this.floorOf(post)) return;
+    if (c.top < 0.12 * Math.max(...post.slice(c.lo, c.hi))) return; // nur Nachklang
+    // Genaue Tonhöhe aus den stärksten Teiltönen
+    let pw = 0, ps = 0; for (let h = 1; h <= 4; h++) { const p = this.peak(diff, best + 12 * Math.log2(h), 45); if (p.i < c.lo || p.i > c.hi || c.P[p.i] < 0.25) continue; const y0 = diff[p.i - 1], y1 = diff[p.i], y2 = diff[p.i + 1], d = (y0 - y2) / (2 * (y0 - 2 * y1 + y2) || 1); const w = p.v * h; ps += w * (69 + 12 * Math.log2((p.i + d) * this.sr / NFFT / 440 / h)); pw += w; }
+    ev.pitch = pw ? ps / pw - shift : best; ev.midi = Math.round(ev.pitch); ev.level = c.top;
     this.on(ev);
   }
+  floorOf(mag) { const a = Array.from(mag.slice(80, 1000)).sort((x, y) => x - y); return a[a.length * 0.35 | 0]; }
   /* Griff-Erkennung: Welche Grundtöne sind da, welche fehlen?
      Der hohe C-Ton (72) steckt auch als Oberton im tiefen C, deshalb zählt bei C das Fehlen von A. */
   chord(ev, mag) {
-    const v = NOTES.map(m => this.peak(mag, m, 38).v), ref = Math.max(...v) + 1e-9;
+    const fl = this.floorOf(mag), v = NOTES.map(m => Math.max(0, this.peak(mag, m, 38).v - 2.5 * fl)); const ref = Math.max(...v) + 1e-9;
+    v[0] = Math.max(v[0], Math.min(ref, this.peak(mag, 72, 38).v - 2.5 * fl)); // Grundton C fehlt vielen kleinen Mikrofonen
+    // Der hohe C-Ton (72) strahlt auf die Nachbartöne ab, das zählt nicht als eigener Ton
+    const hc = this.peak(mag, 72, 38).v; [[7, .3], [6, .03], [5, .02]].forEach(([i, k]) => { v[i] = Math.max(0, v[i] - k * hc); });
     const p = v.map(x => Math.max(0, Math.min(1, (20 * Math.log10(x / ref + 1e-9) + 30) / 14)));
     const sims = {};
     for (const k in SHAPES) {
@@ -200,18 +219,18 @@ function openString(ev, reach) {
 function pitchOf(x, sr) {
   const N = x.length, max = Math.floor(sr / 150), min = Math.floor(sr / 700), W = N - max; let e = 0;
   for (let i = 0; i < N; i++) e += x[i] * x[i];
-  if (Math.sqrt(e / N) < 0.0015) return null;
+  if (Math.sqrt(e / N) < 0.00005) return null;
   const r = new Float32Array(max + 1); let hi = 0;
   for (let t = min - 1; t <= max; t++) {
     let a = 0, m = 0; for (let i = 0; i < W; i++) { a += x[i] * x[i + t]; m += x[i] * x[i] + x[i + t] * x[i + t]; }
     r[t] = 2 * a / (m + 1e-9); if (t >= min && r[t] > hi) hi = r[t];
   }
-  if (hi < 0.85) return null;
+  if (hi < 0.75) return null;
   for (let t = min; t < max; t++) if (r[t] > 0.92 * hi && r[t] >= r[t - 1] && r[t] >= r[t + 1]) {
     const d = (r[t - 1] - r[t + 1]) / (2 * (r[t - 1] - 2 * r[t] + r[t + 1]) || 1);
-    return 69 + 12 * Math.log2(sr / (t + d) / 440);
+    return 69 - shift + 12 * Math.log2(sr / (t + d) / 440);
   }
   return null;
 }
-root.UkuAudio = { STRINGS, OPEN, CHORDS, chordMidis, freq, pluck, Detector, chordOk, openString, pitchOf };
+root.UkuAudio = { STRINGS, OPEN, CHORDS, chordMidis, freq, pluck, Detector, chordOk, openString, pitchOf, setShift };
 })(typeof window !== 'undefined' ? window : globalThis);
